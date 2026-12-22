@@ -10,18 +10,13 @@ spring:
       port: ${REDIS_PORT:6379}
   cloud:
     gateway:
-      # Without this, Spring Cloud Gateway's own CORS handling rejects any cross-origin preflight
-      # (OPTIONS with Access-Control-Request-Method) with a bare 403 before it ever reaches a
-      # route — which is exactly what a browser fetch() from the frontend (served from its own
-      # origin on :5173) does against this gateway on :8080. The browser then reports that as a
-      # generic "Failed to fetch" with no further detail.
-      globalcors:
-        cors-configurations:
-          "[/**]":
-            allowedOriginPatterns: "*"
-            allowedMethods: "*"
-            allowedHeaders: "*"
-            allowCredentials: false
+      # CORS is NOT configured here (spring.cloud.gateway.globalcors) — that mechanism only
+      # applies to requests that match a gateway ROUTE. POST /api/auth/login is deliberately NOT
+      # a route (AuthController handles it directly, so JwtAuthenticationFilter's GlobalFilter —
+      # which only runs for matched routes — never gates login itself). A route-scoped CORS
+      # policy would silently never apply to it, and a browser's preflight for it would get
+      # Spring WebFlux's default "no CORS config for this handler" 403 instead. See CorsConfig
+      # for the WebFilter-based policy that covers both routed and locally-handled paths alike.
       routes:
         # Path=".../**" alone does NOT match the bare collection path (no trailing slash) — e.g.
         # "/api/payments/**" matches "/api/payments/123" but not a bare "POST /api/payments".

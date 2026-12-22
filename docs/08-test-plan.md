@@ -25,6 +25,7 @@ logs in once at the top of the run and attaches the token to every subsequent ca
 | AUTH-03 | Missing token | Any protected route, no `Authorization` header | 401 |
 | AUTH-04 | Invalid token | Any protected route, `Authorization: Bearer garbage` | 401 |
 | AUTH-05 | CORS preflight is never gated | `OPTIONS /api/payments` with no token | 200 — a real browser's preflight never carries the app's Authorization header, so it's exempted explicitly rather than rejected before the real request gets a chance to run |
+| AUTH-06 | CORS works for the login route itself | `OPTIONS /api/auth/login` with an `Origin` header | 200 — this route is deliberately NOT a gateway route (so the JWT filter never has to special-case it), which also means a CORS policy scoped only to gateway routes never applies to it; `CorsConfig`'s plain `CorsWebFilter` is what actually covers it |
 
 ## Payment initiation
 

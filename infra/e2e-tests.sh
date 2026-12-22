@@ -106,6 +106,19 @@ else
   fail "AUTH-05" "expected 200, got $CODE_AUTH05"
 fi
 
+# Regression check: POST /api/auth/login is NOT a gateway route (AuthController answers it
+# directly), so a CORS policy scoped only to gateway routes (spring.cloud.gateway.globalcors)
+# would never apply here — a real browser's preflight for it would get Spring WebFlux's default
+# "no CORS config for this handler" 403, silently breaking the login page in any browser despite
+# curl-without-Origin and every other AUTH-xx check above passing fine. See CorsConfig.
+CODE_AUTH06=$(curl -s -o /dev/null -w "%{http_code}" -X OPTIONS "$GATEWAY/auth/login" \
+  -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: content-type")
+if [ "$CODE_AUTH06" = "200" ]; then
+  pass "AUTH-06" "CORS preflight for the login route itself (not a gateway route) also succeeds"
+else
+  fail "AUTH-06" "expected 200, got $CODE_AUTH06"
+fi
+
 ###############################################################################
 section "Payment initiation (PAY-xx)"
 ###############################################################################
