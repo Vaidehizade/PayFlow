@@ -1,0 +1,119 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cloud:
+    gateway:
+      # Without this, Spring Cloud Gateway's own CORS handling rejects any cross-origin preflight
+      # (OPTIONS with Access-Control-Request-Method) with a bare 403 before it ever reaches a
+      # route — which is exactly what a browser fetch() from the frontend (served from its own
+      # origin on :5173) does against this gateway on :8080. The browser then reports that as a
+      # generic "Failed to fetch" with no further detail.
+      globalcors:
+        cors-configurations:
+          "[/**]":
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: false
+      routes:
+        # Path=".../**" alone does NOT match the bare collection path (no trailing slash) — e.g.
+        # "/api/payments/**" matches "/api/payments/123" but not a bare "POST /api/payments".
+        # Each route predicate therefore lists the bare path explicitly too, and each RewritePath
+        # regex makes the trailing "/segment" part optional with "(?<segment>/?.*)" so a bare
+        # request rewrites to the bare backend path instead of failing to match the regex at all.
+        - id: payment-service
+          uri: ${PAYMENT_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/payments,/api/payments/**
+          filters:
+            - RewritePath=/api/payments(?<segment>/?.*), /payments${segment}
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                key-resolver: "#{@remoteAddressKeyResolver}"
+
+        - id: ledger-service
+          uri: ${LEDGER_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/ledger,/api/ledger/**
+          filters:
+            - RewritePath=/api/ledger(?<segment>/?.*), /ledger${segment}
+
+        - id: refund-service
+          uri: ${REFUND_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/refunds,/api/refunds/**
+          filters:
+            - RewritePath=/api/refunds(?<segment>/?.*), /refunds${segment}
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                key-resolver: "#{@remoteAddressKeyResolver}"
+
+        - id: notification-service
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/notifications,/api/notifications/**
+          filters:
+            - RewritePath=/api/notifications(?<segment>/?.*), /notifications${segment}
+
+        - id: rag-assistant-service
+          uri: ${RAG_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api/assistant,/api/assistant/**
+          filters:
+            - RewritePath=/api/assistant(?<segment>/?.*), /assistant${segment}
+
+        - id: webhooks
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/webhooks,/api/webhooks/**
+          filters:
+            - RewritePath=/api/webhooks(?<segment>/?.*), /webhooks${segment}
+
+        - id: fraud-service
+          uri: ${FRAUD_SERVICE_URL:http://localhost:8087}
+          predicates:
+            - Path=/api/fraud,/api/fraud/**
+          filters:
+            - RewritePath=/api/fraud(?<segment>/?.*), /fraud${segment}
+
+        - id: mcp-audit
+          uri: ${MCP_SERVICE_URL:http://localhost:8086}
+          predicates:
+            - Path=/api/mcp,/api/mcp/**
+          filters:
+            - RewritePath=/api/mcp(?<segment>/?.*), /mcp${segment}
+
+payflow:
+  jwt:
+    secret: ${JWT_SECRET:demo-only-signing-key-do-not-use-this-in-production-replace-me}
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:60}
+  auth:
+    demo-username: ${DEMO_USERNAME:demo}
+    demo-password: ${DEMO_PASSWORD:demo123}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics,gateway
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name}]"

@@ -1,0 +1,70 @@
+# Single-replica, emptyDir storage — fine for a local kind/minikube demo. A real deployment would
+# use a StatefulSet with a PersistentVolumeClaim (and almost certainly a managed Postgres service
+# instead of running it in-cluster at all).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: payflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: payflow
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: payflow-secrets, key: DB_PASSWORD }
+            - name: POSTGRES_DB
+              value: payflow
+          volumeMounts:
+            - name: init-scripts
+              mountPath: /docker-entrypoint-initdb.d
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: init-scripts
+          configMap: { name: postgres-init }
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: payflow
+spec:
+  selector: { app: postgres }
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: payflow
+data:
+  01-create-databases.sql: |
+    CREATE DATABASE payflow_payment;
+    CREATE DATABASE payflow_ledger;
+    CREATE DATABASE payflow_refund;
+    CREATE DATABASE payflow_notification;
+    CREATE DATABASE payflow_rag;
+    GRANT ALL PRIVILEGES ON DATABASE payflow_payment TO payflow;
+    GRANT ALL PRIVILEGES ON DATABASE payflow_ledger TO payflow;
+    GRANT ALL PRIVILEGES ON DATABASE payflow_refund TO payflow;
+    GRANT ALL PRIVILEGES ON DATABASE payflow_notification TO payflow;
+    GRANT ALL PRIVILEGES ON DATABASE payflow_rag TO payflow;
+    \c payflow_rag
+    CREATE EXTENSION IF NOT EXISTS vector;

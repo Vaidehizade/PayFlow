@@ -1,0 +1,15 @@
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
+node_modules/
+dist/
+.env
+*.log
+HELP.md
+.mvn/wrapper/maven-wrapper.jar
+/infra/pgdata/
+/infra/kafkadata/
+/infra/k8s/base/secrets.yaml

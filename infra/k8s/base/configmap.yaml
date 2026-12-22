@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: payflow-config
+  namespace: payflow
+data:
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: payflow
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+  PAYMENT_SERVICE_URL: "http://payment-initiation-service:8081"
+  LEDGER_SERVICE_URL: "http://ledger-service:8082"
+  REFUND_SERVICE_URL: "http://refund-service:8083"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:8084"
+  RAG_SERVICE_URL: "http://rag-assistant-service:8085"
+  FRAUD_SERVICE_URL: "http://fraud-service:8087"
+  MCP_SERVICE_URL: "http://mcp-server:8086"
+  REDIS_HOST: "redis"
+  STRIPE_MODE: "simulate"
+  OLLAMA_BASE_URL: "http://ollama:11434"
+  OLLAMA_MODEL: "llama3.2:3b"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://tempo:4318/v1/traces"

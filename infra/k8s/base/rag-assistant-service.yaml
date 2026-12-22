@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-assistant-service
+  namespace: payflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rag-assistant-service }
+  template:
+    metadata:
+      labels: { app: rag-assistant-service }
+    spec:
+      containers:
+        - name: rag-assistant-service
+          image: payflow/rag-assistant-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8085
+          envFrom:
+            - configMapRef: { name: payflow-config }
+          env:
+            - { name: DB_NAME, value: payflow_rag }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: payflow-secrets, key: DB_PASSWORD } }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8085 }
+            initialDelaySeconds: 20
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8085 }
+            initialDelaySeconds: 40
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-assistant-service
+  namespace: payflow
+spec:
+  selector: { app: rag-assistant-service }
+  ports:
+    - port: 8085
+      targetPort: 8085

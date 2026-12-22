@@ -1,0 +1,47 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: mcp-server
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:payflow_mcp}
+    username: ${DB_USER:payflow}
+    password: ${DB_PASSWORD:payflow}
+  flyway:
+    enabled: true
+  ai:
+    mcp:
+      server:
+        name: payflow-mcp-server
+        version: 1.0.0
+        type: sync
+        instructions: >
+          Tools for investigating PayFlow sandbox payments: look up a transaction's status,
+          list recently failed payments, fetch the runbook for a known failure code, ask the
+          free-form payment assistant, or issue a sandbox-only refund. refund_sandbox_payment
+          will refuse to act on anything that is not a Stripe test-mode payment.
+
+payflow:
+  payment-service:
+    base-url: ${PAYMENT_SERVICE_URL:http://localhost:8081}
+  refund-service:
+    base-url: ${REFUND_SERVICE_URL:http://localhost:8083}
+  rag-service:
+    base-url: ${RAG_SERVICE_URL:http://localhost:8085}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{correlationId}]"

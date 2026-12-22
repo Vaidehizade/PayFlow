@@ -1,0 +1,95 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: rag-assistant-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:payflow_rag}
+    username: ${DB_USER:payflow}
+    password: ${DB_PASSWORD:payflow}
+  flyway:
+    enabled: true
+    # Unlike the other services, this database's schema isn't exclusively Flyway's: pgvector and
+    # Spring AI's chat-memory JDBC repository each auto-initialize their own tables independently
+    # (see below). baseline-on-migrate lets Flyway take over cleanly regardless of whether those
+    # already created something in this schema before Flyway's own history table existed — but
+    # the baseline marker MUST sit below this module's first real migration (V1), or Flyway
+    # treats baselining itself as "V1 already applied" and silently never runs it at all.
+    baseline-on-migrate: true
+    baseline-version: "0"
+  # The Ollama starter auto-configures BOTH a chat model and an embedding model; we only want
+  # the chat half (embeddings stay on the local Transformers/ONNX model below), so
+  # OllamaEmbeddingAutoConfiguration is explicitly excluded — otherwise PgVectorStore would see
+  # two EmbeddingModel beans and fail to start with an ambiguous-bean error.
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.ollama.autoconfigure.OllamaEmbeddingAutoConfiguration
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        options:
+          model: ${OLLAMA_MODEL:llama3.2:3b}
+          temperature: 0.2
+      init:
+        # Spring AI itself pulls the model into Ollama on startup if it isn't already present —
+        # no separate init container needed. Only happens once; the pulled model is cached in
+        # Ollama's own volume (see infra/docker-compose.yml), so every restart after the first is
+        # instant.
+        pull-model-strategy: when_missing
+        timeout: 10m
+        max-retries: 2
+    chat:
+      memory:
+        repository:
+          jdbc:
+            # Default is EMBEDDED (only auto-inits for in-memory DBs like H2) — this is real
+            # Postgres, so it has to be told explicitly.
+            initialize-schema: always
+    embedding:
+      transformer:
+        # Baked into the image at build time (see Dockerfile) instead of Spring AI's own default
+        # of downloading these from GitHub at application startup via java.net.HttpURLConnection
+        # — which proved unreliable against GitHub's large-file CDN redirect in this Docker
+        # environment even though curl against the identical URLs worked every time. Override
+        # both if running outside Docker without the baked-in files present.
+        onnx:
+          model-uri: ${TRANSFORMER_MODEL_URI:file:/app/models/model.onnx}
+        tokenizer:
+          uri: ${TRANSFORMER_TOKENIZER_URI:file:/app/models/tokenizer.json}
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        dimensions: 384 # all-MiniLM-L6-v2 (the default local ONNX embedding model) output size
+        index-type: hnsw
+        distance-type: cosine_distance
+
+payflow:
+  payment-service:
+    base-url: ${PAYMENT_SERVICE_URL:http://localhost:8081}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      paymentServiceLookup:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{correlationId}]"

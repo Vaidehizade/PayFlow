@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: payflow
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - infra-postgres.yaml
+  - infra-kafka-redis.yaml
+  - fraud-service.yaml
+  - payment-initiation-service.yaml
+  - ledger-service.yaml
+  - refund-service.yaml
+  - notification-service.yaml
+  - rag-assistant-service.yaml
+  - mcp-server.yaml
+  - api-gateway.yaml
+
+# secrets.yaml is intentionally NOT listed here (it's gitignored and may not exist on a fresh
+# checkout). Create it first: `cp secrets.example.yaml secrets.yaml`, fill in real values, then
+# `kubectl apply -f secrets.yaml` before `kubectl apply -k .`.

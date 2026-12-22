@@ -1,0 +1,241 @@
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.app {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.app header {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.app header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.tabs button {
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.tabs button.active {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 16px;
+}
+
+form.inline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: #94a3b8;
+  gap: 4px;
+}
+
+input, select, textarea {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: #e2e8f0;
+  padding: 8px;
+  font-size: 14px;
+}
+
+button.primary {
+  background: #2563eb;
+  border: none;
+  border-radius: 6px;
+  color: white;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+button.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid #334155;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badge.SUCCEEDED { background: #14532d; color: #bbf7d0; }
+.badge.FAILED { background: #7f1d1d; color: #fecaca; }
+.badge.FAILED_COMPENSATED { background: #78350f; color: #fde68a; }
+.badge.PENDING { background: #334155; color: #cbd5e1; }
+
+.error-text { color: #fca5a5; font-size: 13px; }
+.muted { color: #94a3b8; font-size: 13px; }
+.sources { font-size: 12px; color: #94a3b8; margin-top: 8px; }
+.answer { white-space: pre-wrap; line-height: 1.5; }
+
+.cursor {
+  display: inline-block;
+  animation: blink 1s step-start infinite;
+  color: #2563eb;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  margin-left: 6px;
+}
+.dot-live { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.dot-off { background: #64748b; }
+
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.feed li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.feed-text { flex: 1; }
+.feed-time { color: #64748b; font-size: 12px; white-space: nowrap; }
+
+.badge-channel {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-channel.EMAIL { background: #1e3a8a; color: #bfdbfe; }
+.badge-channel.OPS_ALERT { background: #7f1d1d; color: #fecaca; }
+
+.link-button {
+  background: none;
+  border: none;
+  color: #60a5fa;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.chat-transcript {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 480px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.chat-bubble {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #334155;
+}
+.chat-bubble.user {
+  background: #1e3a8a33;
+  border-color: #1e40af;
+  align-self: flex-end;
+  max-width: 80%;
+}
+.chat-bubble.assistant {
+  background: #0f172a;
+}
+.chat-bubble .answer { margin: 0; }
+
+.feedback-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.feedback-btn {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  color: #cbd5e1;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.feedback-btn:disabled { cursor: default; opacity: 0.6; }
+.feedback-btn.active { border-color: #2563eb; color: #93c5fd; opacity: 1; }
+
+.refund-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.refund-amount-input {
+  width: 80px;
+  padding: 6px;
+}

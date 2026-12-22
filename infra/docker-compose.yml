@@ -1,0 +1,249 @@
+name: payflow
+
+x-common-env: &common-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: payflow
+  DB_PASSWORD: payflow
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318/v1/traces
+  PAYMENT_SERVICE_URL: http://payment-initiation-service:8081
+  LEDGER_SERVICE_URL: http://ledger-service:8082
+  REFUND_SERVICE_URL: http://refund-service:8083
+  NOTIFICATION_SERVICE_URL: http://notification-service:8084
+  RAG_SERVICE_URL: http://rag-assistant-service:8085
+  FRAUD_SERVICE_URL: http://fraud-service:8087
+  MCP_SERVICE_URL: http://mcp-server:8086
+  STRIPE_MODE: ${STRIPE_MODE:-simulate}
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: payflow
+      POSTGRES_PASSWORD: payflow
+      POSTGRES_DB: payflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  kafka:
+    image: apache/kafka:3.8.0
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      CLUSTER_ID: "payflow-kraft-cluster-1"
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  tempo:
+    image: grafana/tempo:2.5.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ./otel/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200" # Tempo query API (used by Grafana's Tempo datasource)
+      - "4318:4318" # OTLP HTTP — every service's OTEL_EXPORTER_OTLP_ENDPOINT points here directly
+
+  grafana:
+    image: grafana/grafana:11.1.4
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - tempo
+
+  # Free, local LLM for the RAG assistant's generation step — no API key, no cost, no external
+  # dependency. rag-assistant-service tells Spring AI to pull OLLAMA_MODEL on first startup (see
+  # its application.yml); ollama_data persists the downloaded model so that only happens once.
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  fraud-service:
+    build:
+      context: ..
+      dockerfile: fraud-service/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_fraud
+      REDIS_HOST: redis
+    ports:
+      - "8087:8087"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  payment-initiation-service:
+    build:
+      context: ..
+      dockerfile: payment-initiation-service/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_payment
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      fraud-service:
+        condition: service_started
+
+  ledger-service:
+    build:
+      context: ..
+      dockerfile: ledger-service/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_ledger
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
+  refund-service:
+    build:
+      context: ..
+      dockerfile: refund-service/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_refund
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      payment-initiation-service:
+        condition: service_started
+
+  notification-service:
+    build:
+      context: ..
+      dockerfile: notification-service/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_notification
+    ports:
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
+  rag-assistant-service:
+    build:
+      context: ..
+      dockerfile: rag-assistant-service/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_rag
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+
+  mcp-server:
+    build:
+      context: ..
+      dockerfile: mcp-server/Dockerfile
+    environment:
+      <<: *common-env
+      DB_NAME: payflow_mcp
+    ports:
+      - "8086:8086"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      payment-initiation-service:
+        condition: service_started
+      refund-service:
+        condition: service_started
+      rag-assistant-service:
+        condition: service_started
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: api-gateway/Dockerfile
+    environment:
+      <<: *common-env
+      REDIS_HOST: redis
+    ports:
+      - "8080:8080"
+    depends_on:
+      - redis
+      - payment-initiation-service
+      - ledger-service
+      - refund-service
+      - notification-service
+      - rag-assistant-service
+
+  # The SPA is a static build served by nginx — VITE_API_BASE_URL is baked in at `npm run build`
+  # time, not read from this container's runtime environment. The default
+  # (http://localhost:8080/api) is correct as-is for docker-compose: fetch() calls run in the
+  # browser on the HOST machine, which reaches the gateway via its published port, not via
+  # Docker's internal network. Override it with `--build-arg VITE_API_BASE_URL=...` only if the
+  # gateway is reachable at a different host/port for whoever is viewing the page.
+  frontend:
+    build:
+      context: ../frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
+
+volumes:
+  pgdata:
+  ollama_data:
